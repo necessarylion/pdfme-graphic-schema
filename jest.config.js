@@ -5,8 +5,11 @@ module.exports = {
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.ts', '**/?(*.)+(spec|test).ts'],
   transform: {
-    '^.+\\.ts$': 'ts-jest'
+    '^.+\\.ts$': 'ts-jest',
+    // @pdfme packages ship ES modules only; compile them to CommonJS for Jest.
+    '^.+\\.js$': ['ts-jest', { tsconfig: { allowJs: true }, isolatedModules: true }]
   },
+  transformIgnorePatterns: ['/node_modules/\\.pnpm/(?!@pdfme\\+)', '/node_modules/(?!\\.pnpm/|@pdfme/)'],
   collectCoverage: true,
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov'],

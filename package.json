@@ -30,7 +30,8 @@
     "test:coverage": "jest --coverage",
     "lint": "eslint src --ext .ts",
     "clean": "rimraf dist coverage",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "playground": "pnpm -C playground install && pnpm -C playground dev"
   },
   "keywords": [],
   "author": {

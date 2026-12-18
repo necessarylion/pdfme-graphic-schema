@@ -1,0 +1,22 @@
+{
+  "name": "pdfme-graphic-schema-playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@pdfme/common": "6.1.10",
+    "@pdfme/converter": "6.1.10",
+    "@pdfme/pdf-lib": "6.1.10",
+    "@pdfme/ui": "6.1.10",
+    "buffer": "^6.0.3",
+    "fast-xml-parser": "^5.2.3",
+    "lucide": "^0.510.0",
+    "pdfjs-dist": "^5.7.284"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  }
+}
