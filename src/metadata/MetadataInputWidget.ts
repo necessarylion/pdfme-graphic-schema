@@ -29,6 +29,9 @@ export class MetadataInputWidget {
     text.textContent = input.label;
 
     const control = this.createControl(doc, input, current);
+    if (input.className) {
+      control.className = input.className;
+    }
     control.addEventListener('change', commit);
 
     if (input.type === 'switch' || input.type === 'checkbox') {

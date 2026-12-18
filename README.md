@@ -71,7 +71,8 @@ Each entry in the config is one input.
 | `type`        | Yes         | The kind of input: `switch`, `checkbox`, `text` or `select`.                                                   |
 | `label`       | Yes         | The text that the settings panel shows next to the input.                                                      |
 | `options`     | Select only | The list of choices for a `select` input. Each choice has a `label` (the text) and a `value` (the saved text). |
-| `namePattern` | No          | A RegExp source. The input shows only on fields with a name that matches. For example, `'^logo'` shows the input on `logo` and `logo-footer`, but not on `headline`. Without it, the input shows on all fields. |
+| `namePattern` | No          | A RegExp source, or a list of them. The input shows only on fields with a name that matches (with a list, any one pattern). For example, `'^logo'` shows the input on `logo` and `logo-footer`, but not on `headline`. Without it, the input shows on all fields. |
+| `className`   | No          | CSS class names for the switch, checkbox, text input or select. Use it to style the input. |
 | `showIf`      | No          | A function that gets the field schema and returns `true` (show the input) or `false` (hide it). |
 
 Rules for the config:
@@ -79,22 +80,37 @@ Rules for the config:
 - `key` must be an identifier: letters, digits, `_` or `$`. It cannot start with a digit or contain a dot.
 - Each `key` must be unique in the config.
 - A `select` input must have one or more `options`.
-- `namePattern` must be a valid RegExp source.
+- `namePattern` must be a valid RegExp source, or a list with one or more valid RegExp sources.
+- `className` must be a string.
 - `showIf` must be a function.
 
 If the config is not correct, the `MetadataPropPanel` constructor throws an error.
+
+### Style an input
+
+Use `className` to add CSS classes to the input element.
+
+```javascript
+{ key: 'note', type: 'text', label: 'Note', className: 'my-note-input' }
+```
+
+```css
+.my-note-input { width: 100%; border-radius: 4px; }
+```
 
 ### Show an input only on some fields
 
 Use `namePattern`, `showIf` or both.
 
-- `namePattern` checks the field name with a RegExp.
+- `namePattern` checks the field name with a RegExp. Give a list to allow more than one pattern. The input shows when one of the patterns matches.
 - `showIf` is a function. pdfme gives it the field schema. Return `true` to show the input, or `false` to hide it.
 
 ```javascript
 const metadataPanel = new MetadataPropPanel([
   // Only on fields with a name that starts with "logo"
   { key: 'locked', type: 'checkbox', label: 'Locked', namePattern: '^logo' },
+  // On fields with a name that starts with "banner-" or ends with "-photo"
+  { key: 'note', type: 'text', label: 'Note', namePattern: ['^banner-', '-photo$'] },
   // Only on fields that are wider than 50 mm
   { key: 'highlight', type: 'switch', label: 'Highlight', showIf: (field) => field.width > 50 },
 ])

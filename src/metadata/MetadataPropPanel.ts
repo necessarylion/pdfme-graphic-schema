@@ -10,7 +10,7 @@ type PropPanelSchemaSource = Plugin<Schema>['propPanel']['schema'];
  * is saved in the field's `metadata[key]`.
  */
 export class MetadataPropPanel {
-  private readonly namePatterns = new Map<string, RegExp>();
+  private readonly namePatterns = new Map<string, RegExp[]>();
 
   public constructor(
     private readonly inputs: MetadataInputConfig[],
@@ -50,6 +50,7 @@ export class MetadataPropPanel {
           type: input.type,
           label: input.label,
           options: input.options,
+          className: input.className,
         },
       };
     }
@@ -57,8 +58,8 @@ export class MetadataPropPanel {
   }
 
   private isShownFor(input: MetadataInputConfig, field: SchemaWithMetadata): boolean {
-    const pattern = this.namePatterns.get(input.key);
-    if (pattern && !pattern.test(field.name)) return false;
+    const patterns = this.namePatterns.get(input.key);
+    if (patterns && !patterns.some((pattern) => pattern.test(field.name))) return false;
     return !input.showIf || input.showIf(field) === true;
   }
 
@@ -78,20 +79,32 @@ export class MetadataPropPanel {
       if (input.type === 'select' && !input.options?.length) {
         this.fail(`select input "${input.key}" needs options`);
       }
+      if (input.className !== undefined && typeof input.className !== 'string') {
+        this.fail(`input "${input.key}" has a className that is not a string`);
+      }
       if (input.showIf !== undefined && typeof input.showIf !== 'function') {
         this.fail(`input "${input.key}" has a showIf that is not a function`);
       }
       if (input.namePattern !== undefined) {
-        this.namePatterns.set(input.key, this.compile(input));
+        this.namePatterns.set(input.key, this.compileAll(input));
       }
     }
   }
 
-  private compile(input: MetadataInputConfig): RegExp {
+  private compileAll(input: MetadataInputConfig): RegExp[] {
+    const sources = Array.isArray(input.namePattern) ? input.namePattern : [input.namePattern];
+    if (sources.length === 0) {
+      this.fail(`input "${input.key}" has an empty namePattern list`);
+    }
+    return sources.map((source) => this.compile(input.key, source));
+  }
+
+  private compile(key: string, source: unknown): RegExp {
     try {
-      return new RegExp(input.namePattern as string);
+      if (typeof source !== 'string') throw new TypeError('not a string');
+      return new RegExp(source);
     } catch {
-      return this.fail(`input "${input.key}" has an invalid namePattern "${input.namePattern}"`);
+      return this.fail(`input "${key}" has an invalid namePattern "${String(source)}"`);
     }
   }
 

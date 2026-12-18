@@ -20,6 +20,7 @@ class FakeElement {
   public value = '';
   public checked = false;
   public type = '';
+  public className = '';
 
   public constructor(public readonly tagName: string) {}
 
@@ -118,7 +119,11 @@ describe('MetadataPropPanel validation', () => {
     [[{ key: 'a', type: 'select', label: 'x' }], /needs options/],
     [[{ key: 'a', type: 'select', label: 'x', options: [] }], /needs options/],
     [[{ key: 'a', type: 'text', label: 'x', namePattern: '(' }], /invalid namePattern/],
+    [[{ key: 'a', type: 'text', label: 'x', namePattern: ['^a', '('] }], /invalid namePattern/],
+    [[{ key: 'a', type: 'text', label: 'x', namePattern: [1] }], /invalid namePattern/],
+    [[{ key: 'a', type: 'text', label: 'x', namePattern: [] }], /empty namePattern list/],
     [[{ key: 'a', type: 'text', label: 'x', showIf: true }], /showIf that is not a function/],
+    [[{ key: 'a', type: 'text', label: 'x', className: 1 }], /className that is not a string/],
   ])('rejects %j', (inputs, message) => {
     expect(() => new MetadataPropPanel(inputs as MetadataInputConfig[])).toThrow(message);
   });
@@ -179,6 +184,16 @@ describe('MetadataPropPanel.extend', () => {
     expect(schema(props(10))[key]).toBeUndefined();
   });
 
+  it('shows the input when any pattern of a namePattern list matches', () => {
+    const plugin = new MetadataPropPanel([
+      { key: 'locked', type: 'checkbox', label: 'Locked', namePattern: ['^logo', '^banner-'] },
+    ]).extend(stubPlugin);
+    const key = `${METADATA_INPUT_WIDGET}_locked`;
+    expect(buildSchema(plugin, 'logo')[key]).toBeDefined();
+    expect(buildSchema(plugin, 'banner-top')[key]).toBeDefined();
+    expect(buildSchema(plugin, 'headline')[key]).toBeUndefined();
+  });
+
   it('needs both namePattern and showIf to allow the input', () => {
     const plugin = new MetadataPropPanel([{ ...lockedInput, showIf: () => false }]).extend(stubPlugin);
     expect(buildSchema(plugin, 'logo')[`${METADATA_INPUT_WIDGET}_locked`]).toBeUndefined();
@@ -211,6 +226,19 @@ describe('MetadataInputWidget', () => {
     expect(changeSchemas).toHaveBeenCalledWith([
       { key: 'metadata.locked', value: true, schemaId: 'field-1' },
     ]);
+  });
+
+  it('puts className on the control', () => {
+    const plugin = new MetadataPropPanel([
+      { key: 'note', type: 'text', label: 'Note', className: 'my-input wide' },
+    ]).extend(stubPlugin);
+    const property = buildSchema(plugin, 'logo')[`${METADATA_INPUT_WIDGET}_note`] as { metadataInput: object };
+    const { root } = renderWidget(property.metadataInput);
+    const [, control] = root.children[0].children;
+    expect(control.className).toBe('my-input wide');
+
+    const plain = renderWidget({ key: 'on', type: 'switch', label: 'On' });
+    expect(plain.root.children[0].children[0].className).toBe('');
   });
 
   it('draws a switch with the saved value', () => {

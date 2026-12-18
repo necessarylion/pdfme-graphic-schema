@@ -15,8 +15,13 @@ export interface MetadataInputConfig {
   label: string;
   /** Required for `select`. */
   options?: MetadataInputOption[];
-  /** RegExp source. When set, the input shows only on fields whose name matches. */
-  namePattern?: string;
+  /** CSS class names for the switch, checkbox, text input or select. */
+  className?: string;
+  /**
+   * RegExp source, or a list of them. When set, the input shows only on fields whose name
+   * matches the pattern (or any pattern of the list).
+   */
+  namePattern?: string | string[];
   /**
    * Called with the field. Return `true` to show the input on that field, `false` to hide it.
    * When `namePattern` is set too, the input shows only when both allow it.
