@@ -21,8 +21,51 @@ class FakeElement {
   public checked = false;
   public type = '';
   public className = '';
+  public id = '';
+  public htmlFor = '';
+  public title = '';
+  public innerHTML = '';
+  public ownerDocument?: FakeDocument;
+  public closestResult: { className: string } | null = null;
 
   public constructor(public readonly tagName: string) {}
+
+  public closest(): { className: string } | null {
+    return this.closestResult;
+  }
+
+  public getAttribute(name: string): string | null {
+    return this.attributes[name] ?? null;
+  }
+
+  /** Depth-first search for the first element that has all the given classes. */
+  public find(...classes: string[]): FakeElement {
+    const found = this.search(classes);
+    if (!found) throw new Error(`no element with ${classes.join(' ')}`);
+    return found;
+  }
+
+  private search(classes: string[]): FakeElement | undefined {
+    for (const child of this.children) {
+      const own = child.className.split(' ');
+      if (classes.every((name) => own.includes(name))) return child;
+      const deeper = child.search(classes);
+      if (deeper) return deeper;
+    }
+    return undefined;
+  }
+
+  public findTag(tagName: string): FakeElement {
+    for (const child of this.children) {
+      if (child.tagName === tagName) return child;
+      try {
+        return child.findTag(tagName);
+      } catch {
+        // keep looking
+      }
+    }
+    throw new Error(`no ${tagName}`);
+  }
 
   public appendChild(child: FakeElement): FakeElement {
     this.children.push(child);
@@ -38,7 +81,7 @@ class FakeElement {
   }
 
   public fire(type: string): void {
-    this.listeners[type].handleEvent({ target: this } as unknown as Event);
+    this.listeners[type].handleEvent({ target: this, currentTarget: this } as unknown as Event);
   }
 }
 
@@ -89,12 +132,14 @@ function buildSchema(plugin: Plugin<Schema>, name: string) {
 
 function renderWidget(
   metadataInput: object,
-  metadata?: Record<string, unknown>
+  metadata?: Record<string, unknown>,
+  widget: MetadataInputWidget = new MetadataInputWidget()
 ): { root: FakeElement; changeSchemas: jest.Mock } {
   const root = new FakeElement('div');
-  (root as unknown as { ownerDocument: FakeDocument }).ownerDocument = new FakeDocument();
+  root.ownerDocument = new FakeDocument();
+  root.closestResult = { className: 'ant-form ant-form-vertical css-abc123 fr-form' };
   const changeSchemas = jest.fn();
-  new MetadataInputWidget().render({
+  widget.render({
     rootElement: root,
     schema: { type: 'void', metadataInput },
     activeSchema: { ...stubPlugin.propPanel.defaultSchema, id: 'field-1', metadata },
@@ -120,12 +165,31 @@ describe('MetadataPropPanel validation', () => {
     [[{ key: 'a', type: 'select', label: 'x', options: [] }], /needs options/],
     [[{ key: 'a', type: 'text', label: 'x', showIf: true }], /showIf that is not a function/],
     [[{ key: 'a', type: 'text', label: 'x', className: 1 }], /className that is not a string/],
+    [[{ key: 'a', type: 'checkbox', label: 'x', defaultValue: 'yes' }], /defaultValue that does not fit/],
+    [[{ key: 'a', type: 'switch', label: 'x', defaultValue: 1 }], /defaultValue that does not fit/],
+    [[{ key: 'a', type: 'text', label: 'x', defaultValue: false }], /defaultValue that does not fit/],
+    [
+      [{ key: 'a', type: 'select', label: 'x', options: [{ label: 'A', value: 'a' }], defaultValue: 'b' }],
+      /defaultValue that does not fit/,
+    ],
   ])('rejects %j', (inputs, message) => {
     expect(() => new MetadataPropPanel(inputs as MetadataInputConfig[])).toThrow(message);
   });
 
   it('accepts a valid config', () => {
     expect(() => new MetadataPropPanel([lockedInput])).not.toThrow();
+  });
+
+  it('accepts a defaultValue that fits each type', () => {
+    expect(
+      () =>
+        new MetadataPropPanel([
+          { key: 'a', type: 'checkbox', label: 'a', defaultValue: false },
+          { key: 'b', type: 'switch', label: 'b', defaultValue: true },
+          { key: 'c', type: 'text', label: 'c', defaultValue: '' },
+          { key: 'd', type: 'select', label: 'd', options: [{ label: 'D', value: 'd' }], defaultValue: 'd' },
+        ])
+    ).not.toThrow();
   });
 });
 
@@ -210,61 +274,122 @@ describe('MetadataPropPanel.extend', () => {
 });
 
 describe('MetadataInputWidget', () => {
-  it('commits a checkbox as metadata.<key>', () => {
+  it('draws a checkbox like the built-in pdfme checkbox and commits metadata.<key>', () => {
     const { root, changeSchemas } = renderWidget(
       { key: LOCKED, type: 'checkbox', label: 'Locked' },
       { other: 'x' }
     );
-    const [checkbox, text] = root.children[0].children;
-    expect(checkbox.type).toBe('checkbox');
-    expect(checkbox.checked).toBe(false);
+    const item = root.find('ant-form-item', 'fr-field', 'css-abc123', 'ant-form-item-vertical');
+    expect(() => item.find('ant-form-item-label')).toThrow();
+    const wrapper = item.find('ant-checkbox-wrapper', 'ant-checkbox-wrapper-in-form-item', 'css-abc123');
+    expect(wrapper.className).not.toContain('ant-checkbox-wrapper-checked');
+    const input = item.find('ant-checkbox-input');
+    expect(input.id).toBe('metadata.locked');
+    expect(input.checked).toBe(false);
+    const text = item.find('ant-form-item-control-input-content').children[1];
     expect(text.textContent).toBe('Locked');
+    expect(text.style.marginLeft).toBe('12px');
 
-    checkbox.checked = true;
-    checkbox.fire('change');
+    input.checked = true;
+    input.fire('change');
     expect(changeSchemas).toHaveBeenCalledWith([
       { key: 'metadata.locked', value: true, schemaId: 'field-1' },
     ]);
   });
 
-  it('puts className on the control', () => {
+  it('marks a saved checkbox as checked', () => {
+    const { root } = renderWidget({ key: LOCKED, type: 'checkbox', label: 'Locked' }, { locked: true });
+    expect(root.find('ant-checkbox-wrapper').className).toContain('ant-checkbox-wrapper-checked');
+    expect(root.find('ant-checkbox').className).toContain('ant-checkbox-checked');
+  });
+
+  it('draws a label column like the built-in inputs', () => {
+    const { root } = renderWidget({ key: 'note', type: 'text', label: 'Note' });
+    const column = root.find('ant-col', 'ant-form-item-label', 'ant-form-item-label-wrap', 'css-abc123');
+    const label = column.children[0];
+    expect([label.tagName, label.htmlFor, label.title, label.textContent]).toEqual([
+      'label',
+      'metadata.note',
+      'Note',
+      'Note',
+    ]);
+    root.find('ant-col', 'ant-form-item-control', 'css-abc123').find('ant-form-item-control-input');
+  });
+
+  it('works without an antd form around it', () => {
+    const root = new FakeElement('div');
+    root.ownerDocument = new FakeDocument();
+    new MetadataInputWidget().render({
+      rootElement: root,
+      schema: { metadataInput: { key: 'note', type: 'text', label: 'Note' } },
+      activeSchema: { ...stubPlugin.propPanel.defaultSchema, id: 'field-1' },
+      changeSchemas: jest.fn(),
+    } as unknown as PropPanelWidgetProps);
+    expect(root.find('ant-input').className).toBe('ant-input ant-input-outlined');
+  });
+
+  it('adds className after the pdfme classes', () => {
     const plugin = new MetadataPropPanel([
       { key: 'note', type: 'text', label: 'Note', className: 'my-input wide' },
     ]).extend(stubPlugin);
     const property = buildSchema(plugin, 'logo')[`${METADATA_INPUT_WIDGET}_note`] as { metadataInput: object };
-    const { root } = renderWidget(property.metadataInput);
-    const [, control] = root.children[0].children;
-    expect(control.className).toBe('my-input wide');
-
-    const plain = renderWidget({ key: 'on', type: 'switch', label: 'On' });
-    expect(plain.root.children[0].children[0].className).toBe('');
+    expect(renderWidget(property.metadataInput).root.find('ant-input').className).toBe(
+      'ant-input css-abc123 ant-input-outlined my-input wide'
+    );
+    expect(
+      renderWidget({ key: 'a', type: 'checkbox', label: 'A', className: 'mine' }).root.find('ant-checkbox-wrapper').className
+    ).toMatch(/ mine$/);
+    expect(renderWidget({ key: 'a', type: 'switch', label: 'A', className: 'mine' }).root.find('ant-switch').className).toMatch(
+      / mine$/
+    );
+    expect(
+      renderWidget({ key: 'a', type: 'select', label: 'A', className: 'mine', options: [{ label: 'X', value: 'x' }] }).root.find(
+        'ant-select'
+      ).className
+    ).toMatch(/ mine$/);
   });
 
-  it('draws a switch with the saved value', () => {
-    const { root } = renderWidget({ key: 'on', type: 'switch', label: 'On' }, { on: true });
-    const [control] = root.children[0].children;
-    expect(control.checked).toBe(true);
-    expect(control.attributes.role).toBe('switch');
+  it('draws a switch button and commits the other state on click', () => {
+    const on = renderWidget({ key: 'on', type: 'switch', label: 'On' }, { on: true });
+    const button = on.root.find('ant-switch');
+    expect([button.tagName, button.type, button.id]).toEqual(['button', 'button', 'metadata.on']);
+    expect(button.className).toContain('ant-switch-checked');
+    expect(button.attributes).toEqual({ role: 'switch', 'aria-checked': 'true' });
+    button.find('ant-switch-handle');
+    button.find('ant-switch-inner').find('ant-switch-inner-unchecked');
+    button.fire('click');
+    expect(on.changeSchemas).toHaveBeenCalledWith([{ key: 'metadata.on', value: false, schemaId: 'field-1' }]);
+
+    const off = renderWidget({ key: 'on', type: 'switch', label: 'On' });
+    expect(off.root.find('ant-switch').className).not.toContain('ant-switch-checked');
+    off.root.find('ant-switch').fire('click');
+    expect(off.changeSchemas).toHaveBeenCalledWith([{ key: 'metadata.on', value: true, schemaId: 'field-1' }]);
   });
 
   it('commits a text value', () => {
     const { root, changeSchemas } = renderWidget({ key: 'note', type: 'text', label: 'Note' }, { note: 'old' });
-    const [, control] = root.children[0].children;
-    expect(control.value).toBe('old');
+    const control = root.find('ant-input', 'ant-input-outlined');
+    expect([control.id, control.type, control.value]).toEqual(['metadata.note', 'text', 'old']);
     control.value = 'new';
     control.fire('change');
     expect(changeSchemas).toHaveBeenCalledWith([{ key: 'metadata.note', value: 'new', schemaId: 'field-1' }]);
   });
 
-  it('commits a select value, and undefined for the empty option', () => {
-    const { root, changeSchemas } = renderWidget({
-      key: 'size',
-      type: 'select',
-      label: 'Size',
-      options: [{ label: 'Small', value: 's' }],
-    });
-    const [, select] = root.children[0].children;
-    expect(select.children.map((option) => option.value)).toEqual(['', 's']);
+  it('draws a select like the built-in select and commits the value, or undefined for the empty option', () => {
+    const options = [
+      { label: 'Small', value: 's' },
+      { label: 'Large', value: 'l' },
+    ];
+    const { root, changeSchemas } = renderWidget({ key: 'size', type: 'select', label: 'Size', options }, { size: 'l' });
+    const container = root.find('ant-select', 'ant-select-outlined', 'ant-select-in-form-item', 'ant-select-single', 'ant-select-show-arrow');
+    const item = container.find('ant-select-selector').find('ant-select-selection-wrap').find('ant-select-selection-item');
+    expect([item.textContent, item.title]).toEqual(['Large', 'Large']);
+    expect(container.find('ant-select-arrow').find('anticon-down').innerHTML).toContain('<svg');
+    const select = container.findTag('select');
+    expect(select.id).toBe('metadata.size');
+    expect(select.value).toBe('l');
+    expect(select.style.opacity).toBe('0');
+    expect(select.children.map((option) => option.value)).toEqual(['', 's', 'l']);
     select.value = 's';
     select.fire('change');
     select.value = '';
@@ -273,6 +398,20 @@ describe('MetadataInputWidget', () => {
       [[{ key: 'metadata.size', value: 's', schemaId: 'field-1' }]],
       [[{ key: 'metadata.size', value: undefined, schemaId: 'field-1' }]],
     ]);
+
+    const empty = renderWidget({ key: 'size', type: 'select', label: 'Size', options });
+    expect(() => empty.root.find('ant-select-selection-item')).toThrow();
+  });
+
+  it('shows the defaultValue when the field has no value', () => {
+    const options = [{ label: 'Small', value: 's' }];
+    expect(renderWidget({ key: 'a', type: 'checkbox', label: 'A', defaultValue: true }).root.find('ant-checkbox-input').checked).toBe(true);
+    expect(renderWidget({ key: 'a', type: 'checkbox', label: 'A', defaultValue: true }, { a: false }).root.find('ant-checkbox-input').checked).toBe(false);
+    expect(renderWidget({ key: 'a', type: 'switch', label: 'A', defaultValue: true }).root.find('ant-switch').attributes['aria-checked']).toBe('true');
+    expect(renderWidget({ key: 'a', type: 'text', label: 'A', defaultValue: 'hi' }).root.find('ant-input').value).toBe('hi');
+    expect(
+      renderWidget({ key: 'a', type: 'select', label: 'A', options, defaultValue: 's' }).root.find('ant-select-selection-item').textContent
+    ).toBe('Small');
   });
 
   it('draws nothing without metadataInput', () => {
@@ -296,6 +435,42 @@ describe('FieldMetadata', () => {
 
   it('gets other values as they are', () => {
     expect(fieldMetadata.get({ ...base, metadata: { size: 's' } } as Schema, 'size')).toBe('s');
+  });
+
+  it('falls back to the defaultValue only when the key is missing', () => {
+    const withDefaults = new FieldMetadata([
+      { key: 'printable', defaultValue: true },
+      { key: 'size', defaultValue: 's' },
+      { key: 'note' },
+    ]);
+    expect(withDefaults.isTrue(base, 'printable')).toBe(true);
+    expect(withDefaults.isTrue({ ...base, metadata: { printable: false } } as Schema, 'printable')).toBe(false);
+    expect(withDefaults.get({ ...base, metadata: { other: 'x' } } as Schema, 'size')).toBe('s');
+    expect(withDefaults.get({ ...base, metadata: { size: 'l' } } as Schema, 'size')).toBe('l');
+    expect(withDefaults.get(base, 'note')).toBeUndefined();
+  });
+
+  it('is given by MetadataPropPanel with the config defaults', () => {
+    const panel = new MetadataPropPanel([{ key: 'printable', type: 'checkbox', label: 'Printable', defaultValue: true }]);
+    expect(panel.fieldMetadata.isTrue(base, 'printable')).toBe(true);
+    const property = buildSchema(panel.extend(stubPlugin), 'logo')[`${METADATA_INPUT_WIDGET}_printable`] as {
+      metadataInput: { defaultValue: unknown };
+    };
+    expect(property.metadataInput.defaultValue).toBe(true);
+  });
+
+  it('uses the panel reader in the panel widget', () => {
+    const panel = new MetadataPropPanel([{ key: 'size', type: 'text', label: 'Size', defaultValue: 'm' }]);
+    const plugin = panel.extend(stubPlugin);
+    const root = new FakeElement('div');
+    root.ownerDocument = new FakeDocument();
+    plugin.propPanel.widgets?.[METADATA_INPUT_WIDGET]({
+      rootElement: root,
+      schema: { metadataInput: { key: 'size', type: 'text', label: 'Size' } },
+      activeSchema: { ...base, id: 'field-1' },
+      changeSchemas: jest.fn(),
+    } as unknown as PropPanelWidgetProps);
+    expect(root.find('ant-input').value).toBe('m');
   });
 });
 

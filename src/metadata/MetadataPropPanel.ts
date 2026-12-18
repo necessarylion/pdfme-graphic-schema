@@ -1,5 +1,6 @@
 import type { Plugin, PropPanelSchema, Schema } from '@pdfme/common';
 import { METADATA_INPUT_TYPES, METADATA_INPUT_WIDGET, METADATA_KEY_PATTERN } from '../constants';
+import { FieldMetadata } from './FieldMetadata';
 import { MetadataInputWidget } from './MetadataInputWidget';
 import type { MetadataInputConfig, PropPanelSchemaProps, SchemaWithMetadata } from './types';
 
@@ -10,11 +11,16 @@ type PropPanelSchemaSource = Plugin<Schema>['propPanel']['schema'];
  * is saved in the field's `metadata[key]`.
  */
 export class MetadataPropPanel {
+  /** Reads field metadata with the `defaultValue` of each input in this config. */
+  public readonly fieldMetadata: FieldMetadata;
+
   public constructor(
     private readonly inputs: MetadataInputConfig[],
-    private readonly widget: MetadataInputWidget = new MetadataInputWidget()
+    private readonly widget?: MetadataInputWidget
   ) {
     this.validate();
+    this.fieldMetadata = new FieldMetadata(inputs);
+    this.widget = widget ?? new MetadataInputWidget(this.fieldMetadata);
   }
 
   /** A copy of the plugin with the metadata inputs. `pdf`, `ui`, `icon` and `defaultSchema` stay the same. */
@@ -26,10 +32,14 @@ export class MetadataPropPanel {
         schema: this.buildSchema.bind(this, plugin.propPanel.schema),
         widgets: {
           ...plugin.propPanel.widgets,
-          [METADATA_INPUT_WIDGET]: this.widget.render.bind(this.widget),
+          [METADATA_INPUT_WIDGET]: this.renderWidget.bind(this),
         },
       },
     };
+  }
+
+  private renderWidget(props: Parameters<MetadataInputWidget['render']>[0]): void {
+    (this.widget as MetadataInputWidget).render(props);
   }
 
   private buildSchema(
@@ -49,6 +59,7 @@ export class MetadataPropPanel {
           label: input.label,
           options: input.options,
           className: input.className,
+          defaultValue: input.defaultValue,
         },
       };
     }
@@ -81,7 +92,24 @@ export class MetadataPropPanel {
       if (input.showIf !== undefined && typeof input.showIf !== 'function') {
         this.fail(`input "${input.key}" has a showIf that is not a function`);
       }
+      if (input.defaultValue !== undefined && !this.defaultFits(input)) {
+        this.fail(`input "${input.key}" has a defaultValue that does not fit its type "${input.type}"`);
+      }
     }
+  }
+
+  private defaultFits(input: MetadataInputConfig): boolean {
+    if (input.type === 'checkbox' || input.type === 'switch') {
+      return typeof input.defaultValue === 'boolean';
+    }
+    if (input.type === 'select') {
+      return (input.options ?? []).some(this.isOptionValue.bind(this, input.defaultValue));
+    }
+    return typeof input.defaultValue === 'string';
+  }
+
+  private isOptionValue(value: unknown, option: { value: string }): boolean {
+    return option.value === value;
   }
 
   private fail(message: string): never {

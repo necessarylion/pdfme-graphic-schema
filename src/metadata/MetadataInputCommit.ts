@@ -3,8 +3,9 @@ import { METADATA_KEY } from '../constants';
 import type { MetadataInputType } from './types';
 
 /**
- * DOM event listener for one metadata input. On `change` it saves only
- * `metadata.<key>` through `changeSchemas`, so other metadata entries stay as they are.
+ * DOM event listener for one metadata input: `change` for checkbox, text and select, `click`
+ * for the switch button. It saves only `metadata.<key>` through `changeSchemas`, so other
+ * metadata entries stay as they are.
  */
 export class MetadataInputCommit implements EventListenerObject {
   public constructor(
@@ -15,14 +16,18 @@ export class MetadataInputCommit implements EventListenerObject {
   ) {}
 
   public handleEvent(event: Event): void {
-    const target = event.target as HTMLInputElement | HTMLSelectElement;
+    const target = (event.currentTarget ?? event.target) as HTMLInputElement | HTMLSelectElement;
     this.changeSchemas([
       { key: `${METADATA_KEY}.${this.key}`, value: this.read(target), schemaId: this.schemaId },
     ]);
   }
 
   private read(target: HTMLInputElement | HTMLSelectElement): unknown {
-    if (this.type === 'switch' || this.type === 'checkbox') {
+    if (this.type === 'switch') {
+      // The switch is a button: a click turns it to the other state.
+      return target.getAttribute('aria-checked') !== 'true';
+    }
+    if (this.type === 'checkbox') {
       return (target as HTMLInputElement).checked;
     }
     if (this.type === 'select' && target.value === '') {

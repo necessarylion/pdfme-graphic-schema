@@ -15,8 +15,17 @@ export interface MetadataInputConfig {
   label: string;
   /** Required for `select`. */
   options?: MetadataInputOption[];
-  /** CSS class names for the switch, checkbox, text input or select. */
+  /**
+   * CSS class names, added after the pdfme (antd) classes of the input: on the `<input>` of a
+   * text input, the checkbox wrapper `<label>`, the switch `<button>` or the select container.
+   */
   className?: string;
+  /**
+   * The value to use when the field has no value for `key`. The input shows it, and
+   * `FieldMetadata` gives it. A boolean for checkbox and switch, a string for text, and one of
+   * the option values for select. It is not written to the field until the designer changes the input.
+   */
+  defaultValue?: boolean | string;
   /**
    * Decides on which fields the input shows. It gets the full field schema (name, type,
    * position, width, height, content, metadata and all other properties). Return `true` to

@@ -71,8 +71,9 @@ Each entry in the config is one input.
 | `type`        | Yes         | The kind of input: `switch`, `checkbox`, `text` or `select`.                                                   |
 | `label`       | Yes         | The text that the settings panel shows next to the input.                                                      |
 | `options`     | Select only | The list of choices for a `select` input. Each choice has a `label` (the text) and a `value` (the saved text). |
-| `className`   | No          | CSS class names for the switch, checkbox, text input or select. Use it to style the input. |
+| `className`   | No          | CSS class names to add to the input, after the pdfme classes. See [How the inputs look](#how-the-inputs-look). |
 | `showIf`      | No          | A function that gets the full field schema and returns `true` (show the input) or `false` (hide it). Without it, the input shows on all fields. |
+| `defaultValue` | No         | The value to use when the field has no value for `key`. See [Default values](#default-values). |
 
 Rules for the config:
 
@@ -81,19 +82,38 @@ Rules for the config:
 - A `select` input must have one or more `options`.
 - `className` must be a string.
 - `showIf` must be a function.
+- `defaultValue` must fit the input type: a boolean for `checkbox` and `switch`, a string for `text`, and the `value` of one of the `options` for `select`.
 
 If the config is not correct, the `MetadataPropPanel` constructor throws an error.
 
-### Style an input
+### How the inputs look
 
-Use `className` to add CSS classes to the input element.
+The package does not add its own styles. Each input has the same HTML elements and class names as the built-in inputs of the pdfme settings panel (Type, Name, Editable, Required, Width and Height). Thus the styles of the Designer, and the styles that your app sets on these classes, apply to the metadata inputs too.
+
+| Input      | Elements and classes                                                                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| All        | `div.ant-form-item.fr-field.ant-form-item-vertical` > `div.ant-row.ant-form-item-row` > `div.ant-col.ant-form-item-control` > `div.ant-form-item-control-input` > `div.ant-form-item-control-input-content` |
+| Label      | `div.ant-col.ant-form-item-label.ant-form-item-label-wrap` > `label` (for switch, text and select)                                                     |
+| `checkbox` | `label.ant-checkbox-wrapper.ant-checkbox-wrapper-in-form-item` > `span.ant-checkbox.ant-wave-target` > `input.ant-checkbox-input` + `span.ant-checkbox-inner`, then a `span` with the label |
+| `switch`   | `button.ant-switch` with `role="switch"` > `div.ant-switch-handle` + `span.ant-switch-inner`                                                           |
+| `text`     | `input.ant-input.ant-input-outlined`                                                                                                                   |
+| `select`   | `div.ant-select.ant-select-outlined.ant-select-in-form-item.ant-select-single.ant-select-show-arrow` > `div.ant-select-selector` and `span.ant-select-arrow` |
+
+The checked state adds `ant-checkbox-wrapper-checked`, `ant-checkbox-checked` and `ant-switch-checked`. The package also adds the antd style class (`css-...`) of the settings form. It reads this class from the page when it draws the input.
+
+Limits:
+
+- antd loads the styles of a component only when that component is on the page. The settings panel of the pdfme plugins has no antd switch, so a `switch` input can show with no style. Add styles for `.ant-switch` in your app, or use a `checkbox`.
+- The select uses a transparent native `<select>` on top of the antd select elements. A click opens the list of the browser, not the antd dropdown. The antd focus class `ant-select-focused` is not added.
+
+Use `className` to add your own CSS classes. The package adds them after its classes: on the `<input>` of a `text` input, on the `label.ant-checkbox-wrapper` of a `checkbox`, on the `button` of a `switch` and on the `div.ant-select` of a `select`.
 
 ```javascript
 { key: 'note', type: 'text', label: 'Note', className: 'my-note-input' }
 ```
 
 ```css
-.my-note-input { width: 100%; border-radius: 4px; }
+.my-note-input { font-style: italic; }
 ```
 
 ### Show an input only on some fields
@@ -112,6 +132,33 @@ const metadataPanel = new MetadataPropPanel([
 ```
 
 Make `showIf` fast, because pdfme calls it each time it draws the settings panel.
+
+### Default values
+
+Use `defaultValue` to give a value to fields that do not have one.
+
+```javascript
+const metadataPanel = new MetadataPropPanel([
+  { key: 'printable', type: 'checkbox', label: 'Printable', defaultValue: true },
+  { key: 'note', type: 'text', label: 'Note', defaultValue: 'No note' },
+  {
+    key: 'size',
+    type: 'select',
+    label: 'Size',
+    options: [
+      { label: 'Small', value: 's' },
+      { label: 'Large', value: 'l' },
+    ],
+    defaultValue: 's',
+  },
+])
+```
+
+- If a field has no value for the key, the input shows the default value.
+- The package does not write the default value to the field. The key gets a value in `metadata` only when the designer changes the input.
+- `FieldMetadata` gives the default value when the key is missing. See [Read the values](#read-the-values).
+- A saved value always comes before the default value. For example, a saved `false` stays `false` when `defaultValue` is `true`.
+- For a `select`, the empty option means "not set". Thus, if the designer selects the empty option, the default value applies again.
 
 ### Input types and the saved values
 
@@ -148,7 +195,7 @@ A switch saves the same values as a checkbox: on saves `true` and off saves `fal
 A text input saves the text as a string. The value is saved when the designer pushes Enter or when the input loses focus. An empty input saves `""`.
 
 ```json
-{ "metadata": { "note": "Only for the January flyer" } }
+{ "metadata": { "note": "Check the colors" } }
 ```
 
 #### `select`
@@ -171,26 +218,32 @@ A select saves the `value` of the selected option, not its `label`. The first op
 { "metadata": { "size": "l" } }
 ```
 
-If the designer has not set an input, its key is not in `metadata`. A field with no set inputs has no `metadata` object.
+If the designer has not set an input, its key is not in `metadata`. A field with no set inputs has no `metadata` object. Then the input shows its `defaultValue`, if the config has one.
 
 ### Read the values
 
 #### With the package
 
-Use `FieldMetadata`.
+Use `FieldMetadata`. Give it the same config as `MetadataPropPanel`, so that it knows the default values. `metadataPanel.fieldMetadata` is a `FieldMetadata` with the config of the panel.
 
 ```javascript
 import { FieldMetadata } from 'pdfme-graphic-schema'
 
-const fieldMetadata = new FieldMetadata()
+const inputs = [
+  { key: 'locked', type: 'checkbox', label: 'Locked' },
+  { key: 'printable', type: 'checkbox', label: 'Printable', defaultValue: true },
+  { key: 'size', type: 'select', label: 'Size', options: [{ label: 'Small', value: 's' }, { label: 'Large', value: 'l' }], defaultValue: 's' },
+]
+const fieldMetadata = new FieldMetadata(inputs) // or metadataPanel.fieldMetadata
 
 fieldMetadata.isTrue(schema, 'locked') // true only when the value is exactly true
-fieldMetadata.get(schema, 'size') // 's', 'l' or undefined
-fieldMetadata.get(schema, 'note') // a string or undefined
+fieldMetadata.isTrue(schema, 'printable') // true when the key is missing (default value)
+fieldMetadata.get(schema, 'size') // 's', 'l', or 's' when the key is missing
 ```
 
-- `get(schema, key)` gives the value of `metadata[key]`. If the value is not set, it gives `undefined`.
-- `isTrue(schema, key)` gives `true` only when the value is exactly `true`. A missing value, `false` or a different value gives `false`.
+- `get(schema, key)` gives the value of `metadata[key]`. If the value is not set, it gives the `defaultValue` of the key, or `undefined` if there is no default value.
+- `isTrue(schema, key)` gives `true` only when the value (or the default value) is exactly `true`. A missing value with no default, `false` or a different value gives `false`.
+- `new FieldMetadata()` with no config gives `undefined` for all missing keys.
 
 #### Without the package
 
@@ -201,6 +254,13 @@ const locked = schema.metadata?.locked === true
 ```
 
 If `metadata` or `locked` is missing, the value counts as not true.
+
+If the input has a `defaultValue`, use it when the key is missing:
+
+```javascript
+const printable = (schema.metadata?.printable ?? true) === true
+const size = schema.metadata?.size ?? 's'
+```
 
 ### Constants
 
