@@ -10,8 +10,6 @@ type PropPanelSchemaSource = Plugin<Schema>['propPanel']['schema'];
  * is saved in the field's `metadata[key]`.
  */
 export class MetadataPropPanel {
-  private readonly namePatterns = new Map<string, RegExp[]>();
-
   public constructor(
     private readonly inputs: MetadataInputConfig[],
     private readonly widget: MetadataInputWidget = new MetadataInputWidget()
@@ -58,8 +56,6 @@ export class MetadataPropPanel {
   }
 
   private isShownFor(input: MetadataInputConfig, field: SchemaWithMetadata): boolean {
-    const patterns = this.namePatterns.get(input.key);
-    if (patterns && !patterns.some((pattern) => pattern.test(field.name))) return false;
     return !input.showIf || input.showIf(field) === true;
   }
 
@@ -85,26 +81,6 @@ export class MetadataPropPanel {
       if (input.showIf !== undefined && typeof input.showIf !== 'function') {
         this.fail(`input "${input.key}" has a showIf that is not a function`);
       }
-      if (input.namePattern !== undefined) {
-        this.namePatterns.set(input.key, this.compileAll(input));
-      }
-    }
-  }
-
-  private compileAll(input: MetadataInputConfig): RegExp[] {
-    const sources = Array.isArray(input.namePattern) ? input.namePattern : [input.namePattern];
-    if (sources.length === 0) {
-      this.fail(`input "${input.key}" has an empty namePattern list`);
-    }
-    return sources.map((source) => this.compile(input.key, source));
-  }
-
-  private compile(key: string, source: unknown): RegExp {
-    try {
-      if (typeof source !== 'string') throw new TypeError('not a string');
-      return new RegExp(source);
-    } catch {
-      return this.fail(`input "${key}" has an invalid namePattern "${String(source)}"`);
     }
   }
 

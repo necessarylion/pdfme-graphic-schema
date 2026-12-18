@@ -72,7 +72,7 @@ const lockedInput: MetadataInputConfig = {
   key: LOCKED,
   type: 'checkbox',
   label: 'Locked',
-  namePattern: '^logo',
+  showIf: (field) => field.name.startsWith('logo'),
 };
 
 function schemaProps(name: string): PropPanelSchemaProps {
@@ -118,10 +118,6 @@ describe('MetadataPropPanel validation', () => {
     [[{ key: 'a', type: 'radio', label: 'x' }], /unknown type/],
     [[{ key: 'a', type: 'select', label: 'x' }], /needs options/],
     [[{ key: 'a', type: 'select', label: 'x', options: [] }], /needs options/],
-    [[{ key: 'a', type: 'text', label: 'x', namePattern: '(' }], /invalid namePattern/],
-    [[{ key: 'a', type: 'text', label: 'x', namePattern: ['^a', '('] }], /invalid namePattern/],
-    [[{ key: 'a', type: 'text', label: 'x', namePattern: [1] }], /invalid namePattern/],
-    [[{ key: 'a', type: 'text', label: 'x', namePattern: [] }], /empty namePattern list/],
     [[{ key: 'a', type: 'text', label: 'x', showIf: true }], /showIf that is not a function/],
     [[{ key: 'a', type: 'text', label: 'x', className: 1 }], /className that is not a string/],
   ])('rejects %j', (inputs, message) => {
@@ -150,7 +146,7 @@ describe('MetadataPropPanel.extend', () => {
     expect(typeof extended.propPanel.widgets?.[METADATA_INPUT_WIDGET]).toBe('function');
   });
 
-  it('shows a namePattern input only on matching fields', () => {
+  it('shows a showIf input only on fields it allows', () => {
     const logo = buildSchema(extended, 'logo');
     expect(logo.color).toEqual({ title: 'Color', type: 'string' });
     expect(logo[`${METADATA_INPUT_WIDGET}_${LOCKED}`]).toEqual({
@@ -184,22 +180,25 @@ describe('MetadataPropPanel.extend', () => {
     expect(schema(props(10))[key]).toBeUndefined();
   });
 
-  it('shows the input when any pattern of a namePattern list matches', () => {
-    const plugin = new MetadataPropPanel([
-      { key: 'locked', type: 'checkbox', label: 'Locked', namePattern: ['^logo', '^banner-'] },
-    ]).extend(stubPlugin);
-    const key = `${METADATA_INPUT_WIDGET}_locked`;
-    expect(buildSchema(plugin, 'logo')[key]).toBeDefined();
-    expect(buildSchema(plugin, 'banner-top')[key]).toBeDefined();
-    expect(buildSchema(plugin, 'headline')[key]).toBeUndefined();
+  it('gives showIf the full field schema', () => {
+    const showIf = jest.fn(() => true);
+    const plugin = new MetadataPropPanel([{ key: 'locked', type: 'checkbox', label: 'Locked', showIf }]).extend(stubPlugin);
+    const field = {
+      ...stubPlugin.propPanel.defaultSchema,
+      id: 'field-1',
+      name: 'photo',
+      opacity: 0.5,
+      metadata: { locked: true, other: 'x' },
+    };
+    const schema = plugin.propPanel.schema as (props: PropPanelSchemaProps) => Record<string, unknown>;
+    schema({ activeSchema: field } as unknown as PropPanelSchemaProps);
+    expect(showIf).toHaveBeenCalledWith(field);
   });
 
-  it('needs both namePattern and showIf to allow the input', () => {
-    const plugin = new MetadataPropPanel([{ ...lockedInput, showIf: () => false }]).extend(stubPlugin);
+  it('hides the input when showIf returns something other than true', () => {
+    const showIf = (() => 'yes') as unknown as () => boolean;
+    const plugin = new MetadataPropPanel([{ key: 'locked', type: 'checkbox', label: 'Locked', showIf }]).extend(stubPlugin);
     expect(buildSchema(plugin, 'logo')[`${METADATA_INPUT_WIDGET}_locked`]).toBeUndefined();
-    const allowed = new MetadataPropPanel([{ ...lockedInput, showIf: () => true }]).extend(stubPlugin);
-    expect(buildSchema(allowed, 'logo')[`${METADATA_INPUT_WIDGET}_locked`]).toBeDefined();
-    expect(buildSchema(allowed, 'headline')[`${METADATA_INPUT_WIDGET}_locked`]).toBeUndefined();
   });
 
   it('keeps a function propPanel.schema of the base plugin', () => {

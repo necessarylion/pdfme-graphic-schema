@@ -18,19 +18,15 @@ export interface MetadataInputConfig {
   /** CSS class names for the switch, checkbox, text input or select. */
   className?: string;
   /**
-   * RegExp source, or a list of them. When set, the input shows only on fields whose name
-   * matches the pattern (or any pattern of the list).
-   */
-  namePattern?: string | string[];
-  /**
-   * Called with the field. Return `true` to show the input on that field, `false` to hide it.
-   * When `namePattern` is set too, the input shows only when both allow it.
+   * Decides on which fields the input shows. It gets the full field schema (name, type,
+   * position, width, height, content, metadata and all other properties). Return `true` to
+   * show the input, `false` to hide it. Without it, the input shows on all fields.
    */
   showIf?: (field: SchemaWithMetadata) => boolean;
 }
 
 /** The part of the config that the widget needs. It is put on the prop-panel property. */
-export type MetadataInputDefinition = Omit<MetadataInputConfig, 'namePattern' | 'showIf'>;
+export type MetadataInputDefinition = Omit<MetadataInputConfig, 'showIf'>;
 
 export interface SchemaMetadata {
   [key: string]: unknown;

@@ -8,7 +8,7 @@ const metadataPanel = new MetadataPropPanel([
     key: 'locked',
     type: 'checkbox',
     label: 'Locked (example checkbox, logo fields only)',
-    namePattern: '^logo',
+    showIf: (field) => field.name.startsWith('logo'),
   },
   {
     key: 'highlight',
