@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>pdfme-graphic-schema playground</title>
+    <style>
+      html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+      #app { display: flex; height: 100%; }
+      #designer { flex: 1; min-width: 0; }
+      #side { width: 420px; display: flex; flex-direction: column; border-left: 1px solid #ddd; }
+      #side h2 { margin: 0; padding: 8px 12px; font-size: 14px; border-bottom: 1px solid #ddd; }
+      #template-json { flex: 1; margin: 0; padding: 12px; overflow: auto; font-size: 12px; background: #fafafa; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="designer"></div>
+      <aside id="side">
+        <h2>Template JSON (schemas, updates on change)</h2>
+        <pre id="template-json"></pre>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
