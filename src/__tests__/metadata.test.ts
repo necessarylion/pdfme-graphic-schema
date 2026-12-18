@@ -171,6 +171,8 @@ describe('MetadataPropPanel validation', () => {
       /more than once/,
     ],
     [[{ key: 'a', type: 'radio', label: 'x' }], /unknown type/],
+    [[{ key: 'toString', type: 'text', label: 'x' }], /reserved name/],
+    [[{ key: '__proto__', type: 'text', label: 'x' }], /reserved name/],
     [[{ key: 'a', type: 'select', label: 'x' }], /needs options/],
     [[{ key: 'a', type: 'select', label: 'x', options: [] }], /needs options/],
     [[{ key: 'a', type: 'text', label: 'x', showIf: true }], /showIf that is not a function/],
@@ -273,6 +275,45 @@ describe('MetadataPropPanel.extend', () => {
     const showIf = (() => 'yes') as unknown as () => boolean;
     const plugin = new MetadataPropPanel([{ key: 'locked', type: 'checkbox', label: 'Locked', showIf }]).extend(stubPlugin);
     expect(buildSchema(plugin, 'logo')[`${METADATA_INPUT_WIDGET}_locked`]).toBeUndefined();
+  });
+
+  it('saves on every selected field of the same type that the input is shown for', () => {
+    const showIf = (field: Schema) => field.name.startsWith('logo');
+    const plugin = new MetadataPropPanel([{ key: 'locked', type: 'checkbox', label: 'Locked', showIf }]).extend(stubPlugin);
+    const base = stubPlugin.propPanel.defaultSchema;
+    const fields = [
+      { ...base, id: 'a', name: 'logo-a', metadata: { locked: false } },
+      { ...base, id: 'b', name: 'logo-b' },
+      { ...base, id: 'c', name: 'photo', metadata: { locked: 'own' } },
+    ];
+    const render = (activeIds: string[]) => {
+      const root = new FakeElement('div');
+      root.ownerDocument = new FakeDocument();
+      const changeSchemas = jest.fn();
+      const widget = plugin.propPanel.widgets![METADATA_INPUT_WIDGET] as (props: unknown) => void;
+      widget({
+        rootElement: root,
+        schema: { type: 'void', metadataInput: { key: 'locked', type: 'checkbox', label: 'Locked' } },
+        activeSchema: fields[0],
+        activeElements: activeIds.map((id) => ({ id })),
+        schemas: fields,
+        changeSchemas,
+      });
+      const input = root.find('ant-checkbox-input');
+      input.checked = true;
+      input.fire('change');
+      return changeSchemas.mock.calls[0][0];
+    };
+
+    // Field c is hidden by showIf, so it keeps its own value and stops pdfme copying the change to it.
+    expect(render(['a', 'b', 'c'])).toEqual([
+      { key: 'metadata.locked', value: true, schemaId: 'a' },
+      { key: 'metadata.locked', value: true, schemaId: 'b' },
+    ]);
+    expect(render(['a', 'c'])).toEqual([
+      { key: 'metadata.locked', value: true, schemaId: 'a' },
+      { key: 'metadata.locked', value: 'own', schemaId: 'c' },
+    ]);
   });
 
   it('keeps a function propPanel.schema of the base plugin', () => {
@@ -438,6 +479,7 @@ describe('MetadataInputWidget', () => {
     expect(select.id).toBe('metadata.size');
     expect(select.value).toBe('l');
     expect(select.style.opacity).toBe('0');
+    expect(container.style.position).toBe('relative');
     expect(select.children.map((option) => option.value)).toEqual(['', 's', 'l']);
     select.value = 's';
     select.fire('change');
@@ -480,6 +522,10 @@ describe('FieldMetadata', () => {
     expect(fieldMetadata.isTrue({ ...base, metadata: { locked: 'true' } } as Schema, LOCKED)).toBe(false);
     expect(fieldMetadata.isTrue({ ...base, metadata: {} } as Schema, LOCKED)).toBe(false);
     expect(fieldMetadata.isTrue(base, LOCKED)).toBe(false);
+  });
+
+  it('ignores names inherited from Object.prototype', () => {
+    expect(fieldMetadata.get({ ...base, metadata: {} } as Schema, 'constructor')).toBeUndefined();
   });
 
   it('gets other values as they are', () => {

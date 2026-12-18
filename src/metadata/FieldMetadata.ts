@@ -18,7 +18,9 @@ export class FieldMetadata {
 
   /** The value of `metadata[key]`. When it is not set, the `defaultValue` of the key, or `undefined`. */
   public get(schema: Schema, key: string): unknown {
-    const value = (schema as SchemaWithMetadata).metadata?.[key];
+    const metadata = (schema as SchemaWithMetadata).metadata;
+    // Only the object's own keys, not names that every object has (such as toString).
+    const value = metadata && Object.prototype.hasOwnProperty.call(metadata, key) ? metadata[key] : undefined;
     return value === undefined ? this.defaults.get(key) : value;
   }
 

@@ -2,7 +2,14 @@ import type { PropPanelWidgetProps } from '@pdfme/common';
 import { METADATA_KEY } from '../constants';
 import { FieldMetadata } from './FieldMetadata';
 import { MetadataInputCommit } from './MetadataInputCommit';
-import type { MetadataInputDefinition } from './types';
+import type { MetadataCommitGuard } from './MetadataInputCommit';
+import type { MetadataInputDefinition, SchemaWithMetadata } from './types';
+
+/** Decides whether a field gets the input (its `showIf`). */
+export type MetadataFieldFilter = (field: SchemaWithMetadata) => boolean;
+
+/** A field in the Designer: it has an `id`. */
+type DesignerField = SchemaWithMetadata & { id: string };
 
 /** The antd "down" icon that the built-in select shows. */
 const DOWN_ICON =
@@ -46,17 +53,27 @@ const SWITCH_CSS = [
 export class MetadataInputWidget {
   public constructor(private readonly fieldMetadata: FieldMetadata = new FieldMetadata()) {}
 
-  public render(props: PropPanelWidgetProps): void {
+  /**
+   * Draws the input. `isShown` is the input's `showIf`: when the designer selects several
+   * fields of the same type, the value is saved only on the selected fields that pass it.
+   */
+  public render(props: PropPanelWidgetProps, isShown?: MetadataFieldFilter): void {
     const input = props.schema?.metadataInput as MetadataInputDefinition | undefined;
     if (!input) return;
 
     const doc = props.rootElement.ownerDocument;
     const value = this.currentValue(props, input);
+    const targets = this.targetFields(props);
+    const shown = isShown ? targets.filter(isShown) : targets;
+    if (!shown.some((field) => field.id === props.activeSchema.id)) {
+      shown.unshift(props.activeSchema as DesignerField);
+    }
     const commit = new MetadataInputCommit(
       props.changeSchemas,
-      props.activeSchema.id,
+      shown.map((field) => field.id),
       input.key,
-      input.type
+      input.type,
+      this.guardFor(targets, shown, input.key)
     );
     const builder = new AntdElementBuilder(doc, this.cssHash(props.rootElement));
     const id = `${METADATA_KEY}.${input.key}`;
@@ -105,6 +122,29 @@ export class MetadataInputWidget {
     style.id = METADATA_SWITCH_STYLE_ID;
     style.textContent = SWITCH_CSS;
     doc.head.prepend(style);
+  }
+
+  /** The fields that pdfme changes together: the selected fields when all have the active field's type. */
+  private targetFields(props: PropPanelWidgetProps): DesignerField[] {
+    const ids = new Set((props.activeElements ?? []).map((element) => element.id));
+    const selected = (props.schemas ?? []).filter((field) => ids.has(field.id)) as DesignerField[];
+    const type = props.activeSchema.type;
+    if (selected.length > 1 && selected.every((field) => field.type === type)) return selected;
+    return [props.activeSchema as DesignerField];
+  }
+
+  /** A guard when pdfme would otherwise copy the active field's change to fields that fail `showIf`. */
+  private guardFor(
+    targets: DesignerField[],
+    shown: DesignerField[],
+    key: string
+  ): MetadataCommitGuard | undefined {
+    if (shown.length !== 1 || targets.length <= 1) return undefined;
+    const other = targets.find((field) => field.id !== shown[0].id);
+    if (!other) return undefined;
+    const metadata = other.metadata;
+    const value = metadata && Object.prototype.hasOwnProperty.call(metadata, key) ? metadata[key] : undefined;
+    return { schemaId: other.id, value };
   }
 
   /** The saved value, or the input's `defaultValue` when the field has none. */
@@ -231,6 +271,8 @@ class AntdElementBuilder {
       'ant-select-show-arrow',
       input.className,
     ]);
+    // Keeps the transparent native select inside the box, also when antd's select styles are missing.
+    container.style.position = 'relative';
     const selector = this.element('div', ['ant-select-selector']);
     const wrap = this.element('span', ['ant-select-selection-wrap']);
     const selected = (input.options ?? []).find(this.hasValue.bind(this, value));
@@ -254,7 +296,7 @@ class AntdElementBuilder {
 
     const control = this.doc.createElement('select');
     control.id = id;
-    // ponytail: functional overlay only (no colors or sizes), so the antd look shows through.
+    // Functional overlay only (no colors or sizes), so the antd look shows through.
     Object.assign(control.style, {
       position: 'absolute',
       inset: '0',

@@ -79,6 +79,7 @@ Rules for the config:
 
 - `key` must be an identifier: letters, digits, `_` or `$`. It cannot start with a digit or contain a dot.
 - Each `key` must be unique in the config.
+- `key` cannot be a built-in object name, such as `toString`, `constructor` or `__proto__`.
 - A `select` input must have one or more `options`.
 - `className` must be a string.
 - `showIf` must be a function.
@@ -165,6 +166,8 @@ const metadataPanel = new MetadataPropPanel([
 ```
 
 Make `showIf` fast, because pdfme calls it each time it draws the settings panel.
+
+When you select several fields of the same type and change an input, the value is saved only on the selected fields that `showIf` allows.
 
 ### Default values
 

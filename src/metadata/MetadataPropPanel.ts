@@ -6,6 +6,9 @@ import type { MetadataInputConfig, PropPanelSchemaProps, SchemaWithMetadata } fr
 
 type PropPanelSchemaSource = Plugin<Schema>['propPanel']['schema'];
 
+/** Names that every object already has, so they cannot hold a value of their own. */
+const RESERVED_KEYS = new Set(Object.getOwnPropertyNames(Object.prototype));
+
 /**
  * Adds extra inputs to the field settings of a pdfme plugin. The value of each input
  * is saved in the field's `metadata[key]`.
@@ -39,7 +42,9 @@ export class MetadataPropPanel {
   }
 
   private renderWidget(props: Parameters<MetadataInputWidget['render']>[0]): void {
-    (this.widget as MetadataInputWidget).render(props);
+    const key = (props.schema?.metadataInput as { key?: string } | undefined)?.key;
+    const input = this.inputs.find((entry) => entry.key === key);
+    (this.widget as MetadataInputWidget).render(props, input && this.isShownFor.bind(this, input));
   }
 
   private buildSchema(
@@ -75,6 +80,9 @@ export class MetadataPropPanel {
     for (const input of this.inputs) {
       if (typeof input.key !== 'string' || !METADATA_KEY_PATTERN.test(input.key)) {
         this.fail(`key "${input.key}" must be an identifier (letters, digits, _ or $; no dots)`);
+      }
+      if (RESERVED_KEYS.has(input.key)) {
+        this.fail(`key "${input.key}" is a reserved name`);
       }
       if (keys.has(input.key)) {
         this.fail(`key "${input.key}" is used more than once`);
