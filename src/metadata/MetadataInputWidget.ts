@@ -8,6 +8,35 @@ import type { MetadataInputDefinition } from './types';
 const DOWN_ICON =
   '<svg viewBox="64 64 896 896" focusable="false" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M884 256h-75c-5.1 0-9.9 2.5-12.9 6.6L512 654.2 227.9 262.6c-3-4.1-7.8-6.6-12.9-6.6h-75c-6.5 0-10.3 7.4-6.5 12.7l352.6 486.1c12.8 17.6 39 17.6 51.7 0l352.6-486.1c3.9-5.3.1-12.7-6.4-12.7z"></path></svg>';
 
+/** Class names of the switch. The host app can style them; see the README. */
+export const METADATA_SWITCH_CLASS = {
+  root: 'pdfme-metadata-switch',
+  checked: 'pdfme-metadata-switch-checked',
+  handle: 'pdfme-metadata-switch-handle',
+} as const;
+
+/** The id of the `<style>` element with the default switch styles. */
+export const METADATA_SWITCH_STYLE_ID = 'pdfme-metadata-switch-style';
+
+/**
+ * Default switch styles. Every selector is inside `:where()`, so it has no specificity:
+ * any rule of the host app on these classes wins. The colors and sizes are CSS variables.
+ */
+const SWITCH_CSS = [
+  ':where(.pdfme-metadata-switch){position:relative;display:inline-block;box-sizing:border-box;',
+  'width:var(--pdfme-metadata-switch-width,44px);height:var(--pdfme-metadata-switch-height,22px);',
+  'margin:0;padding:0;border:0;border-radius:100px;vertical-align:middle;cursor:pointer;',
+  'background:var(--pdfme-metadata-switch-off,rgba(0,0,0,0.25));transition:background 0.2s}',
+  ':where(.pdfme-metadata-switch-checked){background:var(--pdfme-metadata-switch-on,#1677ff)}',
+  ':where(.pdfme-metadata-switch-handle){position:absolute;top:2px;left:2px;',
+  'width:calc(var(--pdfme-metadata-switch-height,22px) - 4px);',
+  'height:calc(var(--pdfme-metadata-switch-height,22px) - 4px);border-radius:50%;',
+  'background:var(--pdfme-metadata-switch-handle,#fff);box-shadow:0 2px 4px rgba(0,0,0,0.2);transition:left 0.2s}',
+  ':where(.pdfme-metadata-switch-checked .pdfme-metadata-switch-handle)',
+  '{left:calc(100% - var(--pdfme-metadata-switch-height,22px) + 2px)}',
+  ':where(.pdfme-metadata-switch:focus-visible){outline:2px solid var(--pdfme-metadata-switch-on,#1677ff);outline-offset:1px}',
+].join('');
+
 /**
  * The prop-panel widget for one metadata input. It draws plain DOM into `rootElement` with
  * the same elements and class names as the built-in pdfme inputs (antd form items), so the
@@ -50,6 +79,7 @@ export class MetadataInputWidget {
       text.textContent = input.label;
       content.appendChild(text);
     } else if (input.type === 'switch') {
+      this.addSwitchStyle(doc);
       const button = builder.switchButton(id, input, value === true);
       button.addEventListener('click', commit);
       content.appendChild(button);
@@ -63,6 +93,18 @@ export class MetadataInputWidget {
       content.appendChild(text);
     }
     props.rootElement.appendChild(item);
+  }
+
+  /**
+   * Adds the default switch styles once, as the first element of `<head>`, so the host app's
+   * own styles come after them.
+   */
+  private addSwitchStyle(doc: Document): void {
+    if (!doc.head || doc.getElementById(METADATA_SWITCH_STYLE_ID)) return;
+    const style = doc.createElement('style');
+    style.id = METADATA_SWITCH_STYLE_ID;
+    style.textContent = SWITCH_CSS;
+    doc.head.prepend(style);
   }
 
   /** The saved value, or the input's `defaultValue` when the field has none. */
@@ -148,17 +190,18 @@ class AntdElementBuilder {
     return { wrapper, input: control };
   }
 
+  /** The package's own switch: a button with the `pdfme-metadata-switch` classes. */
   public switchButton(id: string, input: MetadataInputDefinition, checked: boolean): HTMLButtonElement {
-    const button = this.element('button', ['ant-switch', this.hash, checked && 'ant-switch-checked', input.className]);
+    const button = this.element('button', [
+      METADATA_SWITCH_CLASS.root,
+      checked && METADATA_SWITCH_CLASS.checked,
+      input.className,
+    ]);
     button.id = id;
     button.type = 'button';
     button.setAttribute('role', 'switch');
     button.setAttribute('aria-checked', String(checked));
-    button.appendChild(this.element('div', ['ant-switch-handle']));
-    const inner = this.element('span', ['ant-switch-inner']);
-    inner.appendChild(this.element('span', ['ant-switch-inner-checked']));
-    inner.appendChild(this.element('span', ['ant-switch-inner-unchecked']));
-    button.appendChild(inner);
+    button.appendChild(this.element('span', [METADATA_SWITCH_CLASS.handle]));
     return button;
   }
 

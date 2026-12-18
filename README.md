@@ -88,25 +88,24 @@ If the config is not correct, the `MetadataPropPanel` constructor throws an erro
 
 ### How the inputs look
 
-The package does not add its own styles. Each input has the same HTML elements and class names as the built-in inputs of the pdfme settings panel (Type, Name, Editable, Required, Width and Height). Thus the styles of the Designer, and the styles that your app sets on these classes, apply to the metadata inputs too.
+The `checkbox`, `text` and `select` inputs have the same HTML elements and class names as the built-in inputs of the pdfme settings panel (Type, Name, Editable, Required, Width and Height). The package adds no styles to them, so the styles of the Designer, and the styles that your app sets on these classes, apply to them too. The `switch` has its own classes and default styles, because pdfme has no switch in its settings panel. See [Style the switch](#style-the-switch).
 
 | Input      | Elements and classes                                                                                                                                  |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | All        | `div.ant-form-item.fr-field.ant-form-item-vertical` > `div.ant-row.ant-form-item-row` > `div.ant-col.ant-form-item-control` > `div.ant-form-item-control-input` > `div.ant-form-item-control-input-content` |
 | Label      | `div.ant-col.ant-form-item-label.ant-form-item-label-wrap` > `label` (for switch, text and select)                                                     |
 | `checkbox` | `label.ant-checkbox-wrapper.ant-checkbox-wrapper-in-form-item` > `span.ant-checkbox.ant-wave-target` > `input.ant-checkbox-input` + `span.ant-checkbox-inner`, then a `span` with the label |
-| `switch`   | `button.ant-switch` with `role="switch"` > `div.ant-switch-handle` + `span.ant-switch-inner`                                                           |
+| `switch`   | `button.pdfme-metadata-switch` with `role="switch"` > `span.pdfme-metadata-switch-handle` (the package's own classes)                                |
 | `text`     | `input.ant-input.ant-input-outlined`                                                                                                                   |
 | `select`   | `div.ant-select.ant-select-outlined.ant-select-in-form-item.ant-select-single.ant-select-show-arrow` > `div.ant-select-selector` and `span.ant-select-arrow` |
 
-The checked state adds `ant-checkbox-wrapper-checked`, `ant-checkbox-checked` and `ant-switch-checked`. The package also adds the antd style class (`css-...`) of the settings form. It reads this class from the page when it draws the input.
+The checked state adds `ant-checkbox-wrapper-checked` and `ant-checkbox-checked` to a checkbox, and `pdfme-metadata-switch-checked` to a switch. The package also adds the antd style class (`css-...`) of the settings form. It reads this class from the page when it draws the input.
 
 Limits:
 
-- antd loads the styles of a component only when that component is on the page. The settings panel of the pdfme plugins has no antd switch, so a `switch` input can show with no style. Add styles for `.ant-switch` in your app, or use a `checkbox`.
 - The select uses a transparent native `<select>` on top of the antd select elements. A click opens the list of the browser, not the antd dropdown. The antd focus class `ant-select-focused` is not added.
 
-Use `className` to add your own CSS classes. The package adds them after its classes: on the `<input>` of a `text` input, on the `label.ant-checkbox-wrapper` of a `checkbox`, on the `button` of a `switch` and on the `div.ant-select` of a `select`.
+Use `className` to add your own CSS classes. The package adds them after its classes: on the `<input>` of a `text` input, on the `label.ant-checkbox-wrapper` of a `checkbox`, on the `button.pdfme-metadata-switch` of a `switch` and on the `div.ant-select` of a `select`.
 
 ```javascript
 { key: 'note', type: 'text', label: 'Note', className: 'my-note-input' }
@@ -115,6 +114,40 @@ Use `className` to add your own CSS classes. The package adds them after its cla
 ```css
 .my-note-input { font-style: italic; }
 ```
+
+### Style the switch
+
+The switch uses these classes:
+
+| Class                            | Element                         |
+| -------------------------------- | ------------------------------- |
+| `pdfme-metadata-switch`          | The `<button>` (the track)      |
+| `pdfme-metadata-switch-checked`  | Added to the button when it is on |
+| `pdfme-metadata-switch-handle`   | The `<span>` (the round handle) |
+
+The package adds default styles for these classes once, in a `<style id="pdfme-metadata-switch-style">` at the start of `<head>`, so the switch shows without any setup. Each default rule is inside `:where()`, so it has no specificity. Any rule of your app on these classes wins, wherever your stylesheet is.
+
+To change the colors or the size, set the CSS variables:
+
+```css
+:root {
+  --pdfme-metadata-switch-on: #00a86b;     /* track when on (default #1677ff) */
+  --pdfme-metadata-switch-off: #c4c4c4;    /* track when off (default rgba(0, 0, 0, 0.25)) */
+  --pdfme-metadata-switch-handle: #ffffff; /* handle (default #fff) */
+  --pdfme-metadata-switch-width: 40px;     /* default 44px */
+  --pdfme-metadata-switch-height: 20px;    /* default 22px */
+}
+```
+
+Or style the classes directly:
+
+```css
+.pdfme-metadata-switch { border-radius: 4px; }
+.pdfme-metadata-switch-checked { background: #00a86b; }
+.pdfme-metadata-switch-handle { border-radius: 2px; }
+```
+
+The class names are also exported as `METADATA_SWITCH_CLASS`, and the id of the style element as `METADATA_SWITCH_STYLE_ID`.
 
 ### Show an input only on some fields
 
@@ -267,6 +300,8 @@ const size = schema.metadata?.size ?? 's'
 | Constant       | Value        | Use                                                               |
 | -------------- | ------------ | ----------------------------------------------------------------- |
 | `METADATA_KEY` | `'metadata'` | The name of the object in the field schema that holds the values. |
+| `METADATA_SWITCH_CLASS` | `{ root, checked, handle }` | The class names of the switch. See [Style the switch](#style-the-switch). |
+| `METADATA_SWITCH_STYLE_ID` | `'pdfme-metadata-switch-style'` | The id of the `<style>` element with the default switch styles. |
 
 To use the same key names in the frontend and the backend, keep your keys in one shared constant.
 

@@ -6,7 +6,7 @@ import { BLANK_PDF, checkTemplate } from '@pdfme/common';
 import type { Plugin, PropPanelWidgetProps, Schema } from '@pdfme/common';
 import { METADATA_INPUT_WIDGET } from '../constants';
 import { FieldMetadata } from '../metadata/FieldMetadata';
-import { MetadataInputWidget } from '../metadata/MetadataInputWidget';
+import { METADATA_SWITCH_STYLE_ID, MetadataInputWidget } from '../metadata/MetadataInputWidget';
 import { MetadataPropPanel } from '../metadata/MetadataPropPanel';
 import type { MetadataInputConfig, PropPanelSchemaProps } from '../metadata/types';
 
@@ -72,6 +72,10 @@ class FakeElement {
     return child;
   }
 
+  public prepend(child: FakeElement): void {
+    this.children.unshift(child);
+  }
+
   public setAttribute(name: string, value: string): void {
     this.attributes[name] = value;
   }
@@ -86,8 +90,14 @@ class FakeElement {
 }
 
 class FakeDocument {
+  public head: FakeElement | null = new FakeElement('head');
+
   public createElement(tagName: string): FakeElement {
     return new FakeElement(tagName);
+  }
+
+  public getElementById(id: string): FakeElement | null {
+    return this.head?.children.find((child) => child.id === id) ?? null;
   }
 }
 
@@ -339,7 +349,7 @@ describe('MetadataInputWidget', () => {
     expect(
       renderWidget({ key: 'a', type: 'checkbox', label: 'A', className: 'mine' }).root.find('ant-checkbox-wrapper').className
     ).toMatch(/ mine$/);
-    expect(renderWidget({ key: 'a', type: 'switch', label: 'A', className: 'mine' }).root.find('ant-switch').className).toMatch(
+    expect(renderWidget({ key: 'a', type: 'switch', label: 'A', className: 'mine' }).root.find('pdfme-metadata-switch').className).toMatch(
       / mine$/
     );
     expect(
@@ -349,21 +359,60 @@ describe('MetadataInputWidget', () => {
     ).toMatch(/ mine$/);
   });
 
-  it('draws a switch button and commits the other state on click', () => {
+  it('draws the package switch with its own classes and commits the other state on click', () => {
     const on = renderWidget({ key: 'on', type: 'switch', label: 'On' }, { on: true });
-    const button = on.root.find('ant-switch');
+    const button = on.root.find('pdfme-metadata-switch');
     expect([button.tagName, button.type, button.id]).toEqual(['button', 'button', 'metadata.on']);
-    expect(button.className).toContain('ant-switch-checked');
+    expect(button.className).toBe('pdfme-metadata-switch pdfme-metadata-switch-checked');
     expect(button.attributes).toEqual({ role: 'switch', 'aria-checked': 'true' });
-    button.find('ant-switch-handle');
-    button.find('ant-switch-inner').find('ant-switch-inner-unchecked');
+    expect(button.style).toEqual({});
+    button.find('pdfme-metadata-switch-handle');
+    expect(() => on.root.find('ant-switch')).toThrow();
     button.fire('click');
     expect(on.changeSchemas).toHaveBeenCalledWith([{ key: 'metadata.on', value: false, schemaId: 'field-1' }]);
 
     const off = renderWidget({ key: 'on', type: 'switch', label: 'On' });
-    expect(off.root.find('ant-switch').className).not.toContain('ant-switch-checked');
-    off.root.find('ant-switch').fire('click');
+    expect(off.root.find('pdfme-metadata-switch').className).toBe('pdfme-metadata-switch');
+    off.root.find('pdfme-metadata-switch').fire('click');
     expect(off.changeSchemas).toHaveBeenCalledWith([{ key: 'metadata.on', value: true, schemaId: 'field-1' }]);
+  });
+
+  it('adds the default switch styles once, first in head, with no specificity', () => {
+    const root = new FakeElement('div');
+    const doc = new FakeDocument();
+    doc.head!.appendChild(new FakeElement('link'));
+    root.ownerDocument = doc;
+    const props = {
+      rootElement: root,
+      schema: { metadataInput: { key: 'on', type: 'switch', label: 'On' } },
+      activeSchema: { id: 'field-1', name: 'logo', metadata: {} },
+      changeSchemas: jest.fn(),
+    } as unknown as PropPanelWidgetProps;
+    const widget = new MetadataInputWidget();
+    widget.render(props);
+    widget.render(props);
+    const styles = doc.head!.children.filter((child) => child.tagName === 'style');
+    expect(styles).toHaveLength(1);
+    expect(doc.head!.children[0]).toBe(styles[0]);
+    expect(styles[0].id).toBe(METADATA_SWITCH_STYLE_ID);
+    expect(styles[0].textContent).toContain(':where(.pdfme-metadata-switch)');
+    expect(styles[0].textContent.replace(/:where\([^)]*\)/g, '')).not.toMatch(/\.pdfme/);
+  });
+
+  it('adds no styles for other input types or without a head', () => {
+    const text = renderWidget({ key: 'a', type: 'text', label: 'A' });
+    expect((text.root.ownerDocument as FakeDocument).head!.children).toHaveLength(0);
+    const root = new FakeElement('div');
+    const doc = new FakeDocument();
+    doc.head = null;
+    root.ownerDocument = doc;
+    new MetadataInputWidget().render({
+      rootElement: root,
+      schema: { metadataInput: { key: 'on', type: 'switch', label: 'On' } },
+      activeSchema: { id: 'field-1', name: 'logo' },
+      changeSchemas: jest.fn(),
+    } as unknown as PropPanelWidgetProps);
+    root.find('pdfme-metadata-switch');
   });
 
   it('commits a text value', () => {
@@ -407,7 +456,7 @@ describe('MetadataInputWidget', () => {
     const options = [{ label: 'Small', value: 's' }];
     expect(renderWidget({ key: 'a', type: 'checkbox', label: 'A', defaultValue: true }).root.find('ant-checkbox-input').checked).toBe(true);
     expect(renderWidget({ key: 'a', type: 'checkbox', label: 'A', defaultValue: true }, { a: false }).root.find('ant-checkbox-input').checked).toBe(false);
-    expect(renderWidget({ key: 'a', type: 'switch', label: 'A', defaultValue: true }).root.find('ant-switch').attributes['aria-checked']).toBe('true');
+    expect(renderWidget({ key: 'a', type: 'switch', label: 'A', defaultValue: true }).root.find('pdfme-metadata-switch').attributes['aria-checked']).toBe('true');
     expect(renderWidget({ key: 'a', type: 'text', label: 'A', defaultValue: 'hi' }).root.find('ant-input').value).toBe('hi');
     expect(
       renderWidget({ key: 'a', type: 'select', label: 'A', options, defaultValue: 's' }).root.find('ant-select-selection-item').textContent
